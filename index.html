@@ -1967,10 +1967,12 @@ function reviewRangeLabel(s, range){
 
 // 밀린 복습: 공부한 날(D) 중 '표시 시작일' 이후 ~ 기준일 전날까지, 체크 안 하고 넘어간 복습.
 // 체크할 때까지 계속 남아 있고, 체크하면 원래 복습했어야 할 그날의 복습으로 기록돼요.
+// 같은 분량(같은 날 공부한 같은 과목)이 1·4·7·14일 복습으로 여러 번 밀렸어도 한 줄로 합쳐 보여줘요.
+// 합쳐진 줄을 체크하면 그 분량의 밀린 복습이 한꺼번에 처리돼요.
 function overdueReviews(today, list){
   const todayStr = fmt(today);
   const from = plan.reviewBacklogFrom || todayStr;
-  const out = [];
+  const byContent = new Map();   // `${공부한 날}_${과목}` → { S, s, range, keys[], offsets[] }
   list.forEach(dStr => {
     if(dStr >= todayStr || dStr < from) return;
     const D = toDate(dStr);
@@ -1982,11 +1984,71 @@ function overdueReviews(today, list){
         if(!range) return;
         const key = `${dStr}_${offset}_${s.id}`;
         if(reviewChecks[key]) return;
-        out.push({ key, D, S, offset, s, range });
+        const gk = `${fmt(S)}_${s.id}`;
+        let e = byContent.get(gk);
+        if(!e){ e = { gk, S, s, range, keys: [], offsets: [] }; byContent.set(gk, e); }
+        e.keys.push(key);
+        if(!e.offsets.includes(offset)) e.offsets.push(offset);
       });
     });
   });
-  return out;
+  return [...byContent.values()].sort((a, b) => a.S - b.S);   // 오래전에 공부한 분량부터
+}
+// 기준일의 1·4·7·14일 전 복습에 들어 있는 분량: `${공부한 날}_${과목}` → 그 체크박스 key
+function todayReviewContent(today, list){
+  const m = new Map();
+  REVIEW_OFFSETS.forEach(offset => {
+    const sd = reviewSourceDate(today, offset, list);
+    if(!sd) return;
+    plan.subjects.forEach(s => {
+      if(!plannedRangeForDate(s, sd)) return;
+      m.set(`${fmt(sd)}_${s.id}`, `${fmt(today)}_${offset}_${s.id}`);
+    });
+  });
+  return m;
+}
+// 복습 분량(range)을 [{round, a, b}] 조각으로 나눠요 (회독을 넘어가면 2조각)
+function rangeSegments(s, range){
+  if(range.startPos.round === range.endPos.round){
+    return [{ round: range.startPos.round, a: range.startPos.page, b: range.endPos.page }];
+  }
+  return [
+    { round: range.startPos.round, a: range.startPos.page, b: s.totalPages },
+    { round: range.endPos.round, a: 1, b: range.endPos.page }
+  ];
+}
+// 두 분량이 페이지 번호가 한 쪽이라도 겹치는지 (회독은 상관없이 페이지 번호만 비교)
+function segsOverlap(x, y){
+  return x.some(p => y.some(q => p.a <= q.b && q.a <= p.b));
+}
+// 한 과목의 복습 항목들(짧은 간격 순)을 페이지가 겹치는 것끼리 묶어요. 묶음 안에서는 짧은 간격이 앞.
+function mergeOverlappingReviews(items){
+  const groups = [];
+  items.forEach(it => {
+    const hit = groups.filter(g => g.items.some(o => segsOverlap(o.segs, it.segs)));
+    if(!hit.length){ groups.push({ items: [it] }); return; }
+    const first = hit[0];
+    first.items.push(it);
+    for(let i = 1; i < hit.length; i++){
+      first.items.push(...hit[i].items);
+      groups.splice(groups.indexOf(hit[i]), 1);
+    }
+    first.items.sort((x, y) => x.offset - y.offset);
+  });
+  return groups;
+}
+// 합쳐진 줄의 페이지 표시: 겹치는 페이지는 한 번만 (예: "1·2회독 1p ~ 15p")
+function mergedPagesLabel(s, items){
+  const segs = items.flatMap(i => i.segs);
+  const rounds = [...new Set(segs.map(x => x.round))].sort((x, y) => x - y);
+  const iv = segs.map(x => [x.a, x.b]).sort((p, q) => p[0] - q[0]);
+  const union = [];
+  iv.forEach(([a, b]) => {
+    const last = union[union.length - 1];
+    if(last && a <= last[1]) last[1] = Math.max(last[1], b); else union.push([a, b]);
+  });
+  const roundTxt = subjectRepeats(s) > 1 ? `${rounds.join('·')}회독 ` : '';
+  return roundTxt + union.map(([a, b]) => `${a}p ~ ${b}p`).join(', ');
 }
 let backlogOpen = true;
 
@@ -1998,46 +2060,90 @@ function renderReviewChecklist(){
   if(bfIn && document.activeElement !== bfIn) bfIn.value = plan.reviewBacklogFrom || '';
 
   const studyList = studyDateList();
-  const overdue = overdueReviews(today, studyList);
+  const todayContent = todayReviewContent(today, studyList);
+  const overdueAll = overdueReviews(today, studyList);
+  // 오늘의 1·4·7·14일 전 목록에 이미 들어 있는 분량은 밀린 복습에서 빼요 (중복 방지).
+  // 오늘 목록에서 이미 체크했다면 그 분량의 밀린 복습도 같이 처리해요.
+  let credited = false;
+  const overdue = overdueAll.filter(o => {
+    const todayKey = todayContent.get(o.gk);
+    if(!todayKey) return true;
+    if(reviewChecks[todayKey]){ o.keys.forEach(k => { reviewChecks[k] = true; }); credited = true; }
+    return false;
+  });
+  if(credited) saveReviewChecks();
   const backlogHtml = overdue.length ? `
     <div style="grid-column:1 / -1;">
       <details id="backlogDetails" ${backlogOpen ? 'open' : ''}>
-        <summary class="review-group-title" style="cursor:pointer; color:#C13A2E;">밀린 복습 ${overdue.length}개 <span class="rd">(체크하면 원래 그날 복습으로 기록돼요)</span></summary>
+        <summary class="review-group-title" style="cursor:pointer; color:#C13A2E;">밀린 복습 ${overdue.length}개 <span class="rd">(같은 분량은 한 번만 보여요 · 체크하면 그 분량의 밀린 복습이 모두 처리돼요)</span></summary>
         <div style="max-height:340px; overflow:auto; margin-top:8px;">
           ${overdue.map(o => `
             <div class="review-item">
-              <input type="checkbox" id="rb_${o.key}" data-key="${o.key}">
-              <label for="rb_${o.key}">${o.s.name} — ${reviewRangeLabel(o.s, o.range)} <span class="rd">(${md(fmt(o.S))} 공부분 · ${md(fmt(o.D))}의 ${o.offset}일 전 복습)</span></label>
+              <input type="checkbox" id="rb_${o.gk}" data-keys="${o.keys.join(',')}">
+              <label for="rb_${o.gk}">${o.s.name} — ${reviewRangeLabel(o.s, o.range)} <span class="rd">(${md(fmt(o.S))} 공부분 · ${o.offsets.map(x => x + '일 전').join('·')} 복습 밀림)</span></label>
             </div>`).join('')}
         </div>
       </details>
     </div>` : '';
 
+  // 그날의 복습 항목을 과목별로 모아서, 페이지가 겹치는 것끼리 한 줄로 합쳐요.
+  // (예: 7일 전 노동법 1~15p 와 14일 전 노동법 1~15p → "7·14일 전 복습 합침" 한 줄)
+  const dayItems = [];
+  REVIEW_OFFSETS.forEach(offset => {
+    const sd = reviewSourceDate(today, offset, studyList);
+    if(!sd) return;
+    plan.subjects.forEach(s => {
+      const range = plannedRangeForDate(s, sd);
+      if(!range) return;
+      dayItems.push({ offset, s, range, S: sd, key: `${todayStr}_${offset}_${s.id}`, segs: rangeSegments(s, range) });
+    });
+  });
+  const mergedBySubject = new Map();
+  plan.subjects.forEach(s => {
+    const its = dayItems.filter(i => i.s.id === s.id).sort((x, y) => x.offset - y.offset);
+    mergedBySubject.set(s.id, mergeOverlappingReviews(its));
+  });
+  const renderReviewRow = (g) => {
+    const s = g.items[0].s;
+    if(g.items.length === 1){
+      const it = g.items[0];
+      const checked = !!reviewChecks[it.key];
+      return `
+        <div class="review-item ${checked ? 'checked' : ''}">
+          <input type="checkbox" id="rc_${it.key}" data-key="${it.key}" data-gk="${fmt(it.S)}_${s.id}" ${checked ? 'checked' : ''}>
+          <label for="rc_${it.key}">${s.name} — ${reviewRangeLabel(s, it.range)}</label>
+        </div>`;
+    }
+    const keys = g.items.map(i => i.key);
+    const gks = g.items.map(i => `${fmt(i.S)}_${s.id}`);
+    const checked = keys.every(k => reviewChecks[k]);
+    const offs = g.items.map(i => `${i.offset}일 전`).join('·');
+    return `
+      <div class="review-item ${checked ? 'checked' : ''}">
+        <input type="checkbox" id="rc_${keys[0]}_m" data-keys="${keys.join(',')}" data-gks="${gks.join(',')}" ${checked ? 'checked' : ''}>
+        <label for="rc_${keys[0]}_m">${s.name} — ${mergedPagesLabel(s, g.items)} <span class="rd">(${offs} 복습 합침)</span></label>
+      </div>`;
+  };
+
   const groupsHtml = REVIEW_OFFSETS.map(offset => {
     const sourceDate = reviewSourceDate(today, offset, studyList);
     const sourceLabel = sourceDate ? koreanDateLabel(sourceDate) : '';
 
-    const items = sourceDate ? plan.subjects
-      .map(s => ({ s, range: plannedRangeForDate(s, sourceDate) }))
-      .filter(x => x.range !== null) : [];
-
-    const itemsHtml = items.length ? items.map(({ s, range }) => {
-      const repeats = subjectRepeats(s);
-      const roundTag = (r) => repeats > 1 ? `${r}회독 ` : '';
-      let pageLabel;
-      if(range.startPos.round === range.endPos.round){
-        pageLabel = `${roundTag(range.startPos.round)}${range.startPos.page}p ~ ${range.endPos.page}p`;
-      } else {
-        pageLabel = `${roundTag(range.startPos.round)}${range.startPos.page}p ~ ${s.totalPages}p 이어서 ${roundTag(range.endPos.round)}1p ~ ${range.endPos.page}p`;
-      }
-      const key = `${todayStr}_${offset}_${s.id}`;
-      const checked = !!reviewChecks[key];
-      return `
-        <div class="review-item ${checked ? 'checked' : ''}">
-          <input type="checkbox" id="rc_${key}" data-key="${key}" ${checked ? 'checked' : ''}>
-          <label for="rc_${key}">${s.name} — ${pageLabel}</label>
-        </div>`;
-    }).join('') : `<div class="review-empty">${sourceDate ? '그날은 공부 기록이 없어요.' : '아직 그만큼 공부한 날이 없어요.'}</div>`;
+    let itemsHtml;
+    if(!sourceDate){
+      itemsHtml = `<div class="review-empty">아직 그만큼 공부한 날이 없어요.</div>`;
+    }else{
+      const rows = [];
+      plan.subjects.forEach(s => {
+        (mergedBySubject.get(s.id) || []).forEach(g => {
+          if(!g.items.some(i => i.offset === offset)) return;
+          const owner = g.items[0];                       // 가장 짧은 간격 쪽에 한 줄로 표시
+          if(owner.offset === offset) rows.push(renderReviewRow(g));
+          else rows.push(`<div class="review-empty">${s.name} — ${owner.offset}일 전 복습과 같은 페이지라 합쳐서 표시했어요</div>`);
+        });
+      });
+      itemsHtml = rows.length ? rows.join('') : `<div class="review-empty">그날은 공부 기록이 없어요.</div>`;
+    }
 
     return `
       <div>
@@ -2052,8 +2158,14 @@ function renderReviewChecklist(){
 
   [...document.querySelectorAll('#reviewChecklist input[type=checkbox]')].forEach(cb => {
     cb.onchange = async () => {
-      const key = cb.dataset.key;
-      reviewChecks[key] = cb.checked;
+      // 한 줄이 여러 복습(합쳐진 줄, 같은 분량의 밀린 복습)을 대표할 수 있어서 key 를 전부 처리
+      const keys = (cb.dataset.keys || cb.dataset.key || '').split(',').filter(Boolean);
+      keys.forEach(k => { reviewChecks[k] = cb.checked; });
+      // 오늘 목록에서 체크하면 같은 분량의 밀린 복습도 같이 처리
+      const gks = (cb.dataset.gks || cb.dataset.gk || '').split(',').filter(Boolean);
+      if(cb.checked && gks.length){
+        overdueAll.filter(o => gks.includes(o.gk)).forEach(o => o.keys.forEach(k => { reviewChecks[k] = true; }));
+      }
       await saveReviewChecks();
       renderReviewChecklist();
       renderReviewFullGrid();
