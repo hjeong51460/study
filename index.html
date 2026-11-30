@@ -880,6 +880,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 const $ = (id) => document.getElementById(id);
+const pastOpenSet = new Set();   // 지난 기록 목록을 펼쳐 둔 과목
 let plan = null;          // { startDate, endDate, subjects: [{id,name,totalPages}] }
 let logs = {};            // { [subjectId]: { [date]: pages } }
 let reviewChecks = {};    // { "todayStr_offset_subjectId": true }
@@ -1758,12 +1759,17 @@ function renderAllGoals(){
       const cumulativeAt = cumulativeBefore(subject.id, date) + (Number(delta) || 0);
       const pos = cumulativeAt > 0 ? bookPosition(cumulativeAt, subject.totalPages, pageOff(subject)) : null;
       const reachedLabel = pos ? `${repeats > 1 ? pos.round + '회독 ' : ''}${pos.page}p까지` : '기록 없음';
-      return `<div class="log-item"><span class="d">${date}</span><span>${reachedLabel} <span style="color:var(--ink-soft);">(+${delta}p)</span></span>
+      return `<div class="log-item"><span class="d"><input type="checkbox" class="past-chk" data-subject-id="${subject.id}" data-date="${date}" style="margin-right:6px;vertical-align:-2px;">${date}</span><span>${reachedLabel} <span style="color:var(--ink-soft);">(+${delta}p)</span></span>
         <span class="log-item-actions">
           <button type="button" class="link-btn mini-log-edit" data-subject-id="${subject.id}" data-date="${date}" data-page="${pos ? pos.page : ''}">수정</button>
           <button type="button" class="danger-text mini-log-delete" data-subject-id="${subject.id}" data-date="${date}">삭제</button>
         </span></div>`;
     }).join('') : `<div style="color:var(--ink-soft); font-size:12px; padding:4px 2px;">지난 기록이 없어요.</div>`;
+    const pastBulkBar = pastEntries.length ? `<div class="past-bulk" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;padding:2px 2px 6px;">
+        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" class="past-chk-all" data-subject-id="${subject.id}">전체 선택</label>
+        <button type="button" class="danger-text past-del-selected" data-subject-id="${subject.id}" disabled>선택 삭제 (0)</button>
+        <button type="button" class="danger-text past-del-all" data-subject-id="${subject.id}">지난 기록 전부 삭제</button>
+      </div>` : '';
 
     return `
       <div class="subject-progress-block ${achieved ? 'goal-achieved' : ''}">
@@ -1790,7 +1796,7 @@ function renderAllGoals(){
         <div class="mini-log-list">${miniLogHtml}</div>
         ${pastEntries.length ? `
           <button type="button" class="link-btn past-log-toggle" style="margin-top:8px;">지난 기록 보기 (${pastEntries.length})</button>
-          <div class="mini-log-list past-log-list hidden">${pastLogHtml}</div>
+          <div class="mini-log-list past-log-list ${pastOpenSet.has(subject.id) ? '' : 'hidden'}" style="max-height:260px;">${pastBulkBar}${pastLogHtml}</div>
         ` : ''}
       </div>`;
   }).join('');
@@ -2621,8 +2627,58 @@ $('allGoalsList').addEventListener('click', async (e) => {
   const toggleBtn = e.target.closest('.past-log-toggle');
   if(toggleBtn){
     const list = toggleBtn.nextElementSibling;
-    if(list) list.classList.toggle('hidden');
+    if(list){
+      list.classList.toggle('hidden');
+      const sid = list.querySelector('[data-subject-id]') && list.querySelector('[data-subject-id]').dataset.subjectId;
+      if(sid){ if(list.classList.contains('hidden')) pastOpenSet.delete(sid); else pastOpenSet.add(sid); }
+    }
+    return;
   }
+  // ----- 지난 기록 일괄 삭제 -----
+  const bulkRefresh = async () => {
+    await saveLogs();
+    renderAllGoals(); renderSubjectProgressList(); renderTodayProgressList();
+    renderReviewChecklist(); renderReviewFullGrid(); renderSummaryStats();
+  };
+  const delSel = e.target.closest('.past-del-selected');
+  if(delSel && !delSel.disabled){
+    const sid = delSel.dataset.subjectId;
+    const dates = [...document.querySelectorAll(`.past-chk[data-subject-id="${sid}"]:checked`)].map(c => c.dataset.date);
+    if(!dates.length) return;
+    if(!confirm(`선택한 ${dates.length}개 기록을 삭제할까요?\n(삭제하면 이후 페이지 위치와 복습 일정이 다시 계산돼요)`)) return;
+    dates.forEach(d => { if(logs[sid]) delete logs[sid][d]; });
+    pastOpenSet.add(sid);
+    await bulkRefresh();
+    showToast(`${dates.length}개 기록을 삭제했어요.`);
+    return;
+  }
+  const delAll = e.target.closest('.past-del-all');
+  if(delAll){
+    const sid = delAll.dataset.subjectId;
+    const dates = Object.keys(logs[sid] || {}).filter(d => d !== fmt(viewDate()));
+    if(!dates.length) return;
+    const name = (plan.subjects.find(s => s.id === sid) || {}).name || '';
+    if(!confirm(`${name} 지난 기록 ${dates.length}개를 전부 삭제할까요?\n되돌릴 수 없어요. (삭제하면 이후 페이지 위치와 복습 일정이 다시 계산돼요)`)) return;
+    dates.forEach(d => delete logs[sid][d]);
+    pastOpenSet.add(sid);
+    await bulkRefresh();
+    showToast(`${dates.length}개 기록을 삭제했어요.`);
+    return;
+  }
+});
+// 체크박스 변경: 전체 선택 / 선택 개수 표시
+$('allGoalsList').addEventListener('change', (e) => {
+  const all = e.target.closest('.past-chk-all');
+  const one = e.target.closest('.past-chk');
+  const sid = (all || one) && (all || one).dataset.subjectId;
+  if(!sid) return;
+  if(all) document.querySelectorAll(`.past-chk[data-subject-id="${sid}"]`).forEach(c => { c.checked = all.checked; });
+  const n = document.querySelectorAll(`.past-chk[data-subject-id="${sid}"]:checked`).length;
+  const total = document.querySelectorAll(`.past-chk[data-subject-id="${sid}"]`).length;
+  const btn = document.querySelector(`.past-del-selected[data-subject-id="${sid}"]`);
+  if(btn){ btn.textContent = `선택 삭제 (${n})`; btn.disabled = n === 0; }
+  const allBox = document.querySelector(`.past-chk-all[data-subject-id="${sid}"]`);
+  if(allBox) allBox.checked = n === total && total > 0;
 });
 
 $('allGoalsList').addEventListener('keydown', async (e) => {
