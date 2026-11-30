@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -476,7 +477,7 @@
 
     <div class="view-switch">
       <button type="button" class="view-switch-btn active" id="viewProgressBtn">진도율</button>
-      <button type="button" class="view-switch-btn" id="viewReviewBtn">1-4-7-14 복습 체크리스트</button>
+      <button type="button" class="view-switch-btn" id="viewReviewBtn">1-4-7-14-30-60-120 복습</button>
     </div>
 
     <div id="progressTabContent" class="stack">
@@ -563,7 +564,7 @@
 
     <div id="reviewTabContent" class="stack hidden">
       <div class="card review-hero-card">
-        <div class="section-title">1-4-7-14 복습 체크리스트 · <span id="reviewDateLabel"></span></div>
+        <div class="section-title">1-4-7-14-30-60-120 복습 체크리스트 · <span id="reviewDateLabel"></span></div>
         <div style="margin-bottom:14px; display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
           <div style="width:200px;">
             <label for="reviewDateInput" style="color:#8A6D00;">복습할 날짜 <span id="reviewDateWeekday" class="weekday-badge"></span></label>
@@ -573,7 +574,7 @@
           <button type="button" class="subtle" id="reviewDateTodayBtn" style="padding:10px 14px;">오늘</button>
         </div>
         <div style="font-size:13px; color:#8A6D00; margin-bottom:16px; line-height:1.5;">
-          달력 날짜가 아니라 <b>실제로 공부해서 기록한 날</b>만 세어요. 기록이 없는 날은 건너뛰고, 1·4·7·14번째 전에 공부한 날의 분량을 복습해요. (예: 1일, 4일에만 공부했다면 4일의 '1일 전'은 1일이에요.) 기록을 수정하면 복습 범위도 같이 바뀌어요.
+          달력 날짜가 아니라 <b>실제로 공부해서 기록한 날</b>만 세어요. 기록이 없는 날은 건너뛰고, 1·4·7·14·30·60·120번째 전에 공부한 날의 분량을 복습해요. (예: 1일, 4일에만 공부했다면 4일의 '1일 전'은 1일이에요.) 기록을 수정하면 복습 범위도 같이 바뀌어요.
         </div>
         <div style="margin-bottom:16px; display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
           <div style="width:200px;">
@@ -588,7 +589,7 @@
       <div class="card">
         <div class="section-title">전체 복습 체크리스트</div>
         <div style="font-size:13px; color:var(--ink-soft); margin-bottom:14px; line-height:1.5;">
-          날짜별로 1·4·7·14일 전 복습을 얼마나 체크했는지 한눈에 보여줘요. 위 오늘 체크리스트와 같은 데이터라서, 체크하면 여기도 같이 채워져요. 최근 날짜가 위로 오도록 정렬했어요.
+          날짜별로 1·4·7·14·30·60·120일 전 복습을 얼마나 체크했는지 한눈에 보여줘요. 위 오늘 체크리스트와 같은 데이터라서, 체크하면 여기도 같이 채워져요. 최근 날짜가 위로 오도록 정렬했어요.
         </div>
         <div id="reviewOverallRate" class="review-overall-rate"></div>
         <div id="reviewMonthlyRate" class="review-monthly-rate"></div>
@@ -607,6 +608,9 @@
                 <th>4일 전</th>
                 <th>7일 전</th>
                 <th>14일 전</th>
+                <th>30일 전</th>
+                <th>60일 전</th>
+                <th>120일 전</th>
               </tr>
             </thead>
             <tbody id="reviewFullGrid"></tbody>
@@ -644,6 +648,7 @@
   <div class="login-box">
     <div class="app-title" style="margin-bottom:10px;">효정 노무사 공부 진도율</div>
     <div id="loginMsg" class="app-sub" style="margin-bottom:18px; line-height:1.6;"></div>
+    <div id="gisBtn" style="display:flex;justify-content:center;min-height:44px;"></div>
     <button type="button" id="loginBtn" class="hidden">구글로 로그인</button>
     <button type="button" id="loginRetryBtn" class="ghost hidden">다시 시도</button>
   </div>
@@ -695,6 +700,9 @@ const FIREBASE_CONFIG = {
   projectId: 'study-1797f',
   appId: '1:126518924666:web:3b74a1e63042d4401cb2c3'
 };
+// 아이폰 사파리는 firebaseapp.com 로그인 창이 빈 화면으로 돌아오는 문제가 있어서,
+// 구글 로그인 버튼(Google Identity Services)을 직접 써요. OAuth 웹 클라이언트 ID 를 여기에 넣어요.
+const GOOGLE_CLIENT_ID = '126518924666-lvsg2jcjivn64948ba1i2fch87ub6f1n.apps.googleusercontent.com';
 const CLOUD_ENABLED = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && typeof firebase !== 'undefined');
 const CLOUD_KEYS = ['plan', 'logs', 'reviewChecks'];
 const cloudCache = {};
@@ -713,14 +721,16 @@ if(CLOUD_ENABLED){
     async set(key, value, shared){
       if(shared || !CLOUD_KEYS.includes(key)) return baseStorage.set(key, value, shared);
       cloudCache[key] = value;
-      try{ await baseStorage.set(key, value, false); }catch(e){}   // 이 기기에도 백업본 보관
+      try{ Promise.resolve(baseStorage.set(key, value, false)).catch(() => {}); }catch(e){}   // 이 기기에도 백업본 보관
+      try{ localStorage.setItem('sptracker_dirty_' + key, '1'); }catch(e){}                  // 클라우드에 아직 못 올린 변경 표시
       if(cloudDoc){
-        try{
-          await cloudDoc.set({ [key]: value, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-        }catch(e){
-          console.warn('클라우드 저장 실패:', e);
-          showToast('클라우드 저장에 실패했어요. 인터넷 연결을 확인해주세요.');
-        }
+        // 서버 응답을 기다리지 않아요. 오프라인에서는 응답이 올 때까지 promise 가 끝나지 않아서 화면이 멈춰 버려요.
+        cloudDoc.set({ [key]: value, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true })
+          .then(() => { try{ if(cloudCache[key] === value) localStorage.removeItem('sptracker_dirty_' + key); }catch(e){} })
+          .catch((e) => {
+            console.warn('클라우드 저장 실패:', e);
+            showToast('클라우드 저장에 실패했어요. 인터넷 연결을 확인해주세요.');
+          });
       }
       return { key, value, shared: false };
     },
@@ -735,6 +745,7 @@ function setGate(state, msg){
   gate.classList.toggle('hidden', state === 'off');
   document.getElementById('loginMsg').textContent = msg || '';
   document.getElementById('loginBtn').classList.toggle('hidden', state !== 'login');
+  document.getElementById('gisBtn').style.display = state === 'login' ? 'flex' : 'none';
   document.getElementById('loginRetryBtn').classList.toggle('hidden', state !== 'retry');
 }
 
@@ -757,16 +768,21 @@ function cloudStart(){
         const remote = snap.exists ? snap.data() : {};
         const upload = {};
         CLOUD_KEYS.forEach((k) => {
-          if(typeof remote[k] === 'string'){
+          const local = localStorage.getItem('sptracker_' + k);
+          const dirty = localStorage.getItem('sptracker_dirty_' + k) === '1';
+          if(dirty && local !== null){
+            // 오프라인 등으로 클라우드에 못 올린 이 기기의 변경이 있으면, 그걸 우선해서 올려요 (입력한 기록이 사라지지 않게)
+            cloudCache[k] = local; upload[k] = local;
+          }else if(typeof remote[k] === 'string'){
             cloudCache[k] = remote[k];
-          }else{
+          }else if(local !== null){
             // 클라우드가 비어 있으면, 이 기기에 있던 기록을 처음 한 번 올려요
-            const local = localStorage.getItem('sptracker_' + k);
-            if(local !== null){ cloudCache[k] = local; upload[k] = local; }
+            cloudCache[k] = local; upload[k] = local;
           }
         });
         if(Object.keys(upload).length){
           await cloudDoc.set({ ...upload, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+          Object.keys(upload).forEach((k) => { try{ localStorage.removeItem('sptracker_dirty_' + k); }catch(e){} });
         }
         setGate('off');
         const lo = document.getElementById('logoutBtn');
@@ -782,15 +798,49 @@ function cloudStart(){
       }
     }
 
+    cloudAuth.getRedirectResult().catch((e) => {
+      const m = document.getElementById('loginMsg');
+      if(m) m.textContent = '로그인 실패' + (e && e.code ? ` (${e.code})` : '') + ' — 이 문구를 알려주세요.';
+    });
     cloudAuth.onAuthStateChanged((user) => {
       if(user) loadForUser(user);
       else setGate('login', '구글 계정으로 로그인하면 PC와 모바일 기록이 연동돼요.');
     });
+    if(GOOGLE_CLIENT_ID){
+      let tries = 0;
+      const initGis = () => {
+        if(!(window.google && google.accounts && google.accounts.id)){
+          if(++tries < 100) setTimeout(initGis, 100);
+          return;
+        }
+        google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          ux_mode: 'popup',
+          callback: async (resp) => {
+            try{
+              await cloudAuth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(resp.credential));
+            }catch(e){
+              const m = document.getElementById('loginMsg');
+              if(m) m.textContent = '로그인 실패' + (e && e.code ? ` (${e.code})` : '') + ' — 이 문구를 알려주세요.';
+            }
+          }
+        });
+        google.accounts.id.renderButton(document.getElementById('gisBtn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'ko', width: 240 });
+      };
+      initGis();
+      document.getElementById('loginBtn').style.display = 'none';
+    }
     document.getElementById('loginBtn').onclick = async () => {
       try{
         await cloudAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
       }catch(e){
         console.warn('로그인 실패:', e);
+        const code = (e && e.code) || '';
+        // 아이폰 사파리처럼 팝업이 막히거나 닫히는 환경에서는 페이지 이동 방식으로 한 번 더 시도해요
+        if(code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/web-storage-unsupported'){
+          try{ await cloudAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); return; }catch(e2){ console.warn(e2); }
+        }
+        document.getElementById('loginMsg').textContent = '로그인 실패' + (code ? ` (${code})` : '') + ' — 이 문구를 알려주세요.';
         showToast('로그인에 실패했어요. 팝업 차단을 확인하고 다시 눌러주세요.');
       }
     };
@@ -808,6 +858,7 @@ async function cloudRefresh(){
     const remote = snap.data();
     let changed = false;
     CLOUD_KEYS.forEach((k) => {
+      if(localStorage.getItem('sptracker_dirty_' + k) === '1') return;   // 이 기기의 미반영 변경은 덮어쓰지 않아요
       if(typeof remote[k] === 'string' && remote[k] !== cloudCache[k]){ cloudCache[k] = remote[k]; changed = true; }
     });
     return changed;
@@ -1053,9 +1104,13 @@ $('logDateApplyBtn').onclick = () => applyDate($('logDate').value);
 $('reviewDateApplyBtn').onclick = () => applyDate($('reviewDateInput').value);
 $('logDateTodayBtn').onclick = $('reviewDateTodayBtn').onclick = () => applyDate(fmt(todayUTC()));
 // overallIndex: 1-based position counting across all repeats (e.g. 250 with totalPages=200 -> 2회독 50p)
-function bookPosition(overallIndex, totalPages){
+// 과목마다 '시작 페이지 ~ 끝 페이지'를 정해요. 내부 계산은 1..totalPages(= 끝-시작+1)로 하고,
+// 화면에 보이는 페이지 번호만 시작 페이지만큼 밀어서(off) 실제 책 쪽수로 보여줘요.
+function pageOff(s){ const v = parseInt(s && s.pageStart, 10); return v > 0 ? v - 1 : 0; }
+function bookPosition(overallIndex, totalPages, off){
+  off = off || 0;
   const round = Math.floor((overallIndex - 1) / totalPages) + 1;
-  const page = ((overallIndex - 1) % totalPages) + 1;
+  const page = ((overallIndex - 1) % totalPages) + 1 + off;
   return { round, page };
 }
 
@@ -1065,13 +1120,14 @@ function todayGoalRangeText(subject, st){
   const repeats = subjectRepeats(subject);
   const startIdx = st.prevCumulative + 1;
   const endIdx = st.todayTargetCumulative;
-  const startPos = bookPosition(startIdx, subject.totalPages);
-  const endPos = bookPosition(endIdx, subject.totalPages);
+  const off = pageOff(subject);
+  const startPos = bookPosition(startIdx, subject.totalPages, off);
+  const endPos = bookPosition(endIdx, subject.totalPages, off);
   const roundTag = (r) => repeats > 1 ? `${r}회독 ` : '';
   if(startPos.round === endPos.round){
     return `${roundTag(startPos.round)}${startPos.page}p ~ ${endPos.page}p`;
   }
-  return `${roundTag(startPos.round)}${startPos.page}p ~ ${subject.totalPages}p 이어서 ${roundTag(endPos.round)}1p ~ ${endPos.page}p`;
+  return `${roundTag(startPos.round)}${startPos.page}p ~ ${subject.totalPages + off}p 이어서 ${roundTag(endPos.round)}${1 + off}p ~ ${endPos.page}p`;
 }
 
 // Sum of a subject's logged pages strictly BEFORE dateStr (excludes dateStr itself),
@@ -1127,8 +1183,10 @@ $('resetDefaultBtn').onclick = async () => {
   ensureRepeats();
   logs = {};
   plan.subjects.forEach(s => { logs[s.id] = {}; });
+  reviewChecks = {};
   await savePlan();
   await saveLogs();
+  await saveReviewChecks();
   activeSubjectId = plan.subjects[0].id;
   showDashboard();
   showToast('기본값으로 초기화했어요.');
@@ -1172,7 +1230,6 @@ $('importBackupFile').addEventListener('change', async (e) => {
     plan = data.plan;
     ensureStudyDays();
     ensureRepeats();
-  ensureRepeats();
     logs = data.logs || {};
     reviewChecks = data.reviewChecks || {};
     await savePlan();
@@ -1263,25 +1320,33 @@ function anyLoggedOn(dateStr){
   return plan.subjects.some(s => (Number((logs[s.id] || {})[dateStr]) || 0) > 0);
 }
 
+// 어떤 과목도 공부하기로 한 날이 아닌 날 (예: 주말). 이런 날은 기록이 없어도 '연속 기록'이 끊기지 않아요.
+function isRestDay(date){
+  return !plan.subjects.some(s => isStudyDay(s, date));
+}
+
+// 연속 기록: 기록한 날을 세고, 쉬는 날(기록 없음)은 건너뛰어요. 공부하는 날에 기록이 없으면 거기서 끊겨요.
 function computeStreak(){
   let streak = 0;
   const d = todayUTC();
-  if(!anyLoggedOn(fmt(d))){ d.setUTCDate(d.getUTCDate() - 1); }
-  while(anyLoggedOn(fmt(d))){
-    streak++;
+  if(!anyLoggedOn(fmt(d))){ d.setUTCDate(d.getUTCDate() - 1); }   // 오늘 아직 기록 전이면 어제부터
+  for(let guard = 0; guard < 4000; guard++){
+    if(anyLoggedOn(fmt(d))) streak++;
+    else if(!isRestDay(d)) break;
     d.setUTCDate(d.getUTCDate() - 1);
   }
   return streak;
 }
 
-// Consecutive days (not counting today, since today isn't over) with NO study logged at all.
+// 오늘 전까지 '공부하는 날'인데 연속으로 기록이 없는 날 수 (쉬는 날은 세지 않아요).
 function computeInactivityStreak(){
   const start = toDate(plan.startDate);
   let streak = 0;
   const d = todayUTC();
   d.setUTCDate(d.getUTCDate() - 1);
-  while(d >= start && !anyLoggedOn(fmt(d))){
-    streak++;
+  while(d >= start){
+    if(anyLoggedOn(fmt(d))) break;
+    if(!isRestDay(d)) streak++;
     d.setUTCDate(d.getUTCDate() - 1);
   }
   return streak;
@@ -1391,7 +1456,7 @@ function renderSummaryStats(){
 
   // Inactivity warning — shown when nothing has been logged for 2+ days in a row.
   const warningHtml = inactivityStreak >= 2
-    ? `<div class="summary-warning">⚠️ ${inactivityStreak}일째 기록이 없어요. 지금 조금이라도 시작해보세요!</div>`
+    ? `<div class="summary-warning">⚠️ 공부하는 날 기준 ${inactivityStreak}일째 기록이 없어요. 지금 조금이라도 시작해보세요!</div>`
     : '';
 
   // Streak milestone callout — a bigger moment when hitting a round number.
@@ -1468,7 +1533,7 @@ function renderSubjectEditList(){
     let existingValue = '';
     let existingRound = '';
     if(baseline > 0){
-      const pos = bookPosition(baseline, s.totalPages);
+      const pos = bookPosition(baseline, s.totalPages, pageOff(s));
       existingValue = pos.page;
       existingRound = pos.round;
     }
@@ -1484,7 +1549,7 @@ function renderSubjectEditList(){
       <div class="subject-edit-block">
         <div class="ser-line">
           <input type="text" class="ser-name-input" data-subject-id="${s.id}" value="${s.name}">
-          <label class="ser-f">전체<input type="number" class="ser-pages" data-subject-id="${s.id}" min="1" value="${s.totalPages}"></label>
+          <label class="ser-f">범위<input type="number" class="ser-pstart ser-narrow" data-subject-id="${s.id}" min="1" value="${1 + pageOff(s)}">~<input type="number" class="ser-pend ser-narrow" data-subject-id="${s.id}" min="1" value="${s.totalPages + pageOff(s)}">p <span class="ser-count" data-subject-id="${s.id}" style="color:var(--ink-soft);font-size:12px;">(${s.totalPages}쪽)</span></label>
           <label class="ser-f">목표회독<input type="number" class="ser-repeats ser-narrow" data-subject-id="${s.id}" min="1" value="${subjectRepeats(s)}"></label>
           <label class="ser-f">현재<input type="number" class="ser-existing-round ser-narrow" data-subject-id="${s.id}" min="1" placeholder="1" value="${existingRound}">회독</label>
           <label class="ser-f"><input type="number" class="ser-existing" data-subject-id="${s.id}" min="0" placeholder="0" value="${existingValue}">p</label>
@@ -1503,6 +1568,15 @@ function renderSubjectEditList(){
   }).join('');
 }
 
+$('subjectEditList').addEventListener('input', (e) => {
+  const el = e.target.closest && e.target.closest('.ser-pstart, .ser-pend');
+  if(!el) return;
+  const id = el.dataset.subjectId;
+  const a = parseInt(document.querySelector(`.ser-pstart[data-subject-id="${id}"]`).value, 10);
+  const b = parseInt(document.querySelector(`.ser-pend[data-subject-id="${id}"]`).value, 10);
+  const c = document.querySelector(`.ser-count[data-subject-id="${id}"]`);
+  if(c) c.textContent = (a >= 1 && b >= a) ? `(${b - a + 1}쪽)` : '(범위 확인)';
+});
 let deleteArmedSubjectId = null;
 let deleteArmTimer = null;
 $('subjectEditList').addEventListener('click', async (e) => {
@@ -1651,12 +1725,12 @@ function renderAllGoals(){
       goalLabel = `${subject.name} · 남은 ${st.remainingPages}페이지${repeatNote} · 진행 요일 ${studyDaysLabel(subject)}`;
     }
     const status = statusMessage(st, subject.name);
-    const currentRoundPos = st.doneToDate > 0 ? bookPosition(st.doneToDate, subject.totalPages) : null;
+    const currentRoundPos = st.doneToDate > 0 ? bookPosition(st.doneToDate, subject.totalPages, pageOff(subject)) : null;
     const currentPageDisplay = currentRoundPos ? `${currentRoundPos.page}p` : '0p';
     // Use the SAME adaptive target as the "1회독 71p ~ 78p" range below, not the flat
     // original-plan pace — otherwise the two "목표" numbers on this card disagree.
     const todayTargetForDisplay = st.remainingPages === 0 ? st.target : st.todayTargetCumulative;
-    const idealPos = todayTargetForDisplay > 0 ? bookPosition(todayTargetForDisplay, subject.totalPages) : null;
+    const idealPos = todayTargetForDisplay > 0 ? bookPosition(todayTargetForDisplay, subject.totalPages, pageOff(subject)) : null;
     const idealPageDisplay = idealPos ? `${idealPos.page}p` : '0p';
     const achieveRatio = todayTargetForDisplay > 0 ? (st.doneToDate / todayTargetForDisplay) * 100 : (st.doneToDate > 0 ? 100 : 0);
     const todayAchievedPct = st.remainingPages === 0 ? 100 : (st.todayGoal > 0 ? Math.min(100, (doneToday / st.todayGoal) * 100) : 0);
@@ -1668,7 +1742,7 @@ function renderAllGoals(){
       const date = todayStr2;
       const delta = todayEntryDelta;
       const cumulativeAt = cumulativeBefore(subject.id, date) + (Number(delta) || 0);
-      const pos = cumulativeAt > 0 ? bookPosition(cumulativeAt, subject.totalPages) : null;
+      const pos = cumulativeAt > 0 ? bookPosition(cumulativeAt, subject.totalPages, pageOff(subject)) : null;
       const reachedLabel = pos ? `${repeats > 1 ? pos.round + '회독 ' : ''}${pos.page}p까지` : '기록 없음';
       return `<div class="log-item"><span class="d">${date}</span><span>${reachedLabel} <span style="color:var(--ink-soft);">(+${delta}p)</span></span>
         <span class="log-item-actions">
@@ -1682,7 +1756,7 @@ function renderAllGoals(){
       .sort((a,b) => b[0].localeCompare(a[0]));
     const pastLogHtml = pastEntries.length ? pastEntries.map(([date, delta]) => {
       const cumulativeAt = cumulativeBefore(subject.id, date) + (Number(delta) || 0);
-      const pos = cumulativeAt > 0 ? bookPosition(cumulativeAt, subject.totalPages) : null;
+      const pos = cumulativeAt > 0 ? bookPosition(cumulativeAt, subject.totalPages, pageOff(subject)) : null;
       const reachedLabel = pos ? `${repeats > 1 ? pos.round + '회독 ' : ''}${pos.page}p까지` : '기록 없음';
       return `<div class="log-item"><span class="d">${date}</span><span>${reachedLabel} <span style="color:var(--ink-soft);">(+${delta}p)</span></span>
         <span class="log-item-actions">
@@ -1710,7 +1784,7 @@ function renderAllGoals(){
         <div class="goal-label">${goalLabel}</div>
         <div class="status-line ${status.cls}">${status.text}${status.subText ? `<br><span class="status-subtext">${status.subText}</span>` : ''}</div>
         <div class="log-form-inline">
-          <input type="number" class="reach-input" data-subject-id="${subject.id}" min="1" max="${subject.totalPages}" placeholder="도달 페이지">
+          <input type="number" class="reach-input" data-subject-id="${subject.id}" min="${1 + pageOff(subject)}" max="${subject.totalPages + pageOff(subject)}" placeholder="도달 페이지">
           <button type="button" class="save-reach-btn" data-subject-id="${subject.id}">기록</button>
         </div>
         <div class="mini-log-list">${miniLogHtml}</div>
@@ -1865,7 +1939,7 @@ function renderCalendarDetail(){
   const lines = info.rows.filter(r => r.scheduled || r.done > 0).map(r => {
     let reached = '';
     if(r.done > 0){
-      const pos = bookPosition(r.prev + r.done, r.s.totalPages);
+      const pos = bookPosition(r.prev + r.done, r.s.totalPages, pageOff(r.s));
       reached = ` · ${subjectRepeats(r.s) > 1 ? pos.round + '회독 ' : ''}${pos.page}p까지`;
     }
     const ok = r.goal === 0 ? '' : (r.done >= r.goal ? ' <span class="cal-ok">✓</span>' : (info.status === 'future' || info.status === 'today' ? '' : ' <span class="cal-no">✕</span>'));
@@ -1911,11 +1985,11 @@ $('viewReviewBtn').onclick = () => {
   renderSummaryStats();
 };
 
-// ---------- 1-4-7-14 복습 체크리스트 ----------
-const REVIEW_OFFSETS = [1, 4, 7, 14];
+// ---------- 1-4-7-14-30-60-120 복습 체크리스트 ----------
+const REVIEW_OFFSETS = [1, 4, 7, 14, 30, 60, 120];   // 복습 주기 (공부한 날 기준)
 
 // '공부한 날' = 어느 과목이든 페이지를 기록한 날.
-// 1-4-7-14는 달력 날짜가 아니라 이 '공부한 날'만 세요. (기록 없는 날은 건너뜀)
+// 1-4-7-14-30-60-120은 달력 날짜가 아니라 이 '공부한 날'만 세요. (기록 없는 날은 건너뜀)
 // 예: 1일, 4일에만 공부했다면 4일의 '1일 전'은 3일이 아니라 1일이에요.
 function studyDateList(){
   const set = new Set();
@@ -1950,8 +2024,8 @@ function plannedRangeForDate(subject, date){
   const done = Number((logs[subject.id] || {})[dStr]) || 0;
   if(done <= 0) return null;                       // 그날 기록이 없으면 복습할 것도 없음
   const prev = cumulativeBefore(subject.id, dStr);  // 그날 이전까지 읽은 누적(기존 진행 포함)
-  const startPos = bookPosition(prev + 1, subject.totalPages);
-  const endPos = bookPosition(prev + done, subject.totalPages);
+  const startPos = bookPosition(prev + 1, subject.totalPages, pageOff(subject));
+  const endPos = bookPosition(prev + done, subject.totalPages, pageOff(subject));
   return { startPos, endPos };
 }
 
@@ -1962,12 +2036,12 @@ function reviewRangeLabel(s, range){
   if(range.startPos.round === range.endPos.round){
     return `${roundTag(range.startPos.round)}${range.startPos.page}p ~ ${range.endPos.page}p`;
   }
-  return `${roundTag(range.startPos.round)}${range.startPos.page}p ~ ${s.totalPages}p 이어서 ${roundTag(range.endPos.round)}1p ~ ${range.endPos.page}p`;
+  return `${roundTag(range.startPos.round)}${range.startPos.page}p ~ ${s.totalPages + pageOff(s)}p 이어서 ${roundTag(range.endPos.round)}${1 + pageOff(s)}p ~ ${range.endPos.page}p`;
 }
 
 // 밀린 복습: 공부한 날(D) 중 '표시 시작일' 이후 ~ 기준일 전날까지, 체크 안 하고 넘어간 복습.
 // 체크할 때까지 계속 남아 있고, 체크하면 원래 복습했어야 할 그날의 복습으로 기록돼요.
-// 같은 분량(같은 날 공부한 같은 과목)이 1·4·7·14일 복습으로 여러 번 밀렸어도 한 줄로 합쳐 보여줘요.
+// 같은 분량(같은 날 공부한 같은 과목)이 여러 간격(1·4·7·14·30·60·120일) 복습으로 여러 번 밀렸어도 한 줄로 합쳐 보여줘요.
 // 합쳐진 줄을 체크하면 그 분량의 밀린 복습이 한꺼번에 처리돼요.
 function overdueReviews(today, list){
   const todayStr = fmt(today);
@@ -1994,7 +2068,7 @@ function overdueReviews(today, list){
   });
   return [...byContent.values()].sort((a, b) => a.S - b.S);   // 오래전에 공부한 분량부터
 }
-// 기준일의 1·4·7·14일 전 복습에 들어 있는 분량: `${공부한 날}_${과목}` → 그 체크박스 key
+// 기준일의 복습(1·4·7·14·30·60·120일 전)에 들어 있는 분량: `${공부한 날}_${과목}` → 그 체크박스 key
 function todayReviewContent(today, list){
   const m = new Map();
   REVIEW_OFFSETS.forEach(offset => {
@@ -2013,8 +2087,8 @@ function rangeSegments(s, range){
     return [{ round: range.startPos.round, a: range.startPos.page, b: range.endPos.page }];
   }
   return [
-    { round: range.startPos.round, a: range.startPos.page, b: s.totalPages },
-    { round: range.endPos.round, a: 1, b: range.endPos.page }
+    { round: range.startPos.round, a: range.startPos.page, b: s.totalPages + pageOff(s) },
+    { round: range.endPos.round, a: 1 + pageOff(s), b: range.endPos.page }
   ];
 }
 // 두 분량이 페이지 번호가 한 쪽이라도 겹치는지 (회독은 상관없이 페이지 번호만 비교)
@@ -2062,7 +2136,7 @@ function renderReviewChecklist(){
   const studyList = studyDateList();
   const todayContent = todayReviewContent(today, studyList);
   const overdueAll = overdueReviews(today, studyList);
-  // 오늘의 1·4·7·14일 전 목록에 이미 들어 있는 분량은 밀린 복습에서 빼요 (중복 방지).
+  // 오늘의 복습 목록에 이미 들어 있는 분량은 밀린 복습에서 빼요 (중복 방지).
   // 오늘 목록에서 이미 체크했다면 그 분량의 밀린 복습도 같이 처리해요.
   let credited = false;
   const overdue = overdueAll.filter(o => {
@@ -2072,16 +2146,25 @@ function renderReviewChecklist(){
     return false;
   });
   if(credited) saveReviewChecks();
+  // 과목별로 나눠서, 복습을 많이 못 한(밀린 횟수가 많은) 분량이 위로 오게 정렬해요.
+  // 밀린 횟수가 같으면 오래전에 공부한 분량부터. (예: 7번 중 7번 밀린 분량이 맨 위, 1번 밀린 분량이 맨 아래)
+  const totalSteps = REVIEW_OFFSETS.length;
+  const backlogGroups = plan.subjects
+    .map(s => ({ s, items: overdue.filter(o => o.s.id === s.id).sort((x, y) => (y.offsets.length - x.offsets.length) || (x.S - y.S)) }))
+    .filter(g => g.items.length);
   const backlogHtml = overdue.length ? `
     <div style="grid-column:1 / -1;">
       <details id="backlogDetails" ${backlogOpen ? 'open' : ''}>
-        <summary class="review-group-title" style="cursor:pointer; color:#C13A2E;">밀린 복습 ${overdue.length}개 <span class="rd">(같은 분량은 한 번만 보여요 · 체크하면 그 분량의 밀린 복습이 모두 처리돼요)</span></summary>
-        <div style="max-height:340px; overflow:auto; margin-top:8px;">
-          ${overdue.map(o => `
-            <div class="review-item">
-              <input type="checkbox" id="rb_${o.gk}" data-keys="${o.keys.join(',')}">
-              <label for="rb_${o.gk}">${o.s.name} — ${reviewRangeLabel(o.s, o.range)} <span class="rd">(${md(fmt(o.S))} 공부분 · ${o.offsets.map(x => x + '일 전').join('·')} 복습 밀림)</span></label>
-            </div>`).join('')}
+        <summary class="review-group-title" style="cursor:pointer; color:#C13A2E;">밀린 복습 ${overdue.length}개 <span class="rd">(과목별 · 많이 밀린 것부터 · 같은 분량은 한 줄 · 체크하면 그 분량의 밀린 복습이 모두 처리돼요)</span></summary>
+        <div style="max-height:420px; overflow:auto; margin-top:8px;">
+          ${backlogGroups.map(g => `
+            <div class="review-group-title" style="margin:12px 0 6px;">${g.s.name} <span class="rd">(${g.items.length}개)</span></div>
+            ${g.items.map(o => `
+              <div class="review-item">
+                <input type="checkbox" id="rb_${o.gk}" data-keys="${o.keys.join(',')}">
+                <label for="rb_${o.gk}">${reviewRangeLabel(o.s, o.range)} <span class="rd">(${md(fmt(o.S))} 공부분 · <b style="color:#C13A2E;">${o.offsets.length}/${totalSteps}번 밀림</b> · ${o.offsets.join('·')}일 전)</span></label>
+              </div>`).join('')}
+          `).join('')}
         </div>
       </details>
     </div>` : '';
@@ -2129,10 +2212,9 @@ function renderReviewChecklist(){
     const sourceDate = reviewSourceDate(today, offset, studyList);
     const sourceLabel = sourceDate ? koreanDateLabel(sourceDate) : '';
 
+    if(!sourceDate) return `<div class="review-empty" style="padding:0 2px 6px;">${offset}일 전 · 아직 그만큼 공부한 날이 없어요</div>`;
     let itemsHtml;
-    if(!sourceDate){
-      itemsHtml = `<div class="review-empty">아직 그만큼 공부한 날이 없어요.</div>`;
-    }else{
+    {
       const rows = [];
       plan.subjects.forEach(s => {
         (mergedBySubject.get(s.id) || []).forEach(g => {
@@ -2249,7 +2331,7 @@ function renderReviewFullGridInner(){
 // ---------- 복습 달력 (날짜별 복습 진도율) ----------
 let rcYear = null, rcMonth = null, rcSelected = null;
 
-// 어떤 날짜에 해야 할 복습(1·4·7·14일 전에 실제로 공부한 분량)과, 그중 체크한 개수
+// 어떤 날짜에 해야 할 복습(1·4·7·14·30·60·120일 전에 실제로 공부한 분량)과, 그중 체크한 개수
 function reviewDayInfo(date){
   const dStr = fmt(date);
   const realToday = todayUTC();
@@ -2344,7 +2426,7 @@ function renderReviewCalendarDetail(){
     const rt = (r) => repeats(s) > 1 ? `${r}회독 ` : '';
     const label = range.startPos.round === range.endPos.round
       ? `${rt(range.startPos.round)}${range.startPos.page}p ~ ${range.endPos.page}p`
-      : `${rt(range.startPos.round)}${range.startPos.page}p ~ ${s.totalPages}p 이어서 ${rt(range.endPos.round)}1p ~ ${range.endPos.page}p`;
+      : `${rt(range.startPos.round)}${range.startPos.page}p ~ ${s.totalPages + pageOff(s)}p 이어서 ${rt(range.endPos.round)}${1 + pageOff(s)}p ~ ${range.endPos.page}p`;
     const mark = done ? ' <span class="cal-ok">✓</span>' : (info.status === 'future' ? '' : ' <span class="cal-no">✕</span>');
     return `<div class="cal-detail-row"><span>${g.offset}일 전 (${md(fmt(g.src))}) · ${s.name}</span><span>${label}${mark}</span></div>`;
   }).join('')).join('');
@@ -2456,10 +2538,13 @@ async function saveReachedPage(subjectId, reachedPage){
   const subject = plan.subjects.find(s => s.id === subjectId);
   if(!subject) return;
   if(!date){ alert('날짜를 선택하세요.'); return false; }
-  if(isNaN(reachedPage) || reachedPage < 1 || reachedPage > subject.totalPages){
-    alert(`1 ~ ${subject.totalPages} 사이의 페이지 번호를 입력하세요.`);
+  const off = pageOff(subject);
+  if(isNaN(reachedPage) || reachedPage < 1 + off || reachedPage > subject.totalPages + off){
+    alert(`${1 + off} ~ ${subject.totalPages + off} 사이의 페이지 번호를 입력하세요.`);
     return false;
   }
+  const bookPage = reachedPage;
+  reachedPage -= off;   // 이후 계산은 내부 페이지(1..전체) 기준
   const prevCumulative = cumulativeBefore(subjectId, date);
   const newCumulative = reachedPageToCumulative(reachedPage, subject.totalPages, prevCumulative);
   const delta = Math.max(0, newCumulative - prevCumulative);
@@ -2472,20 +2557,20 @@ async function saveReachedPage(subjectId, reachedPage){
   // 안전장치 2: 직전 기록보다 작은 페이지는 '다음 회독으로 넘어감'으로 계산되므로 한 번 더 확인
   const prevPageInRound = prevCumulative > 0 ? ((prevCumulative - 1) % subject.totalPages) + 1 : 0;
   if(reachedPage < prevPageInRound && prevPageInRound < subject.totalPages){
-    const armKey = `${subjectId}_${date}_${reachedPage}`;
+    const armKey = `${subjectId}_${date}_${bookPage}`;
     if(roundJumpArmedKey !== armKey){
       roundJumpArmedKey = armKey;
       clearTimeout(roundJumpArmTimer);
       roundJumpArmTimer = setTimeout(() => { roundJumpArmedKey = null; }, 8000);
       const nextRound = Math.floor((prevCumulative - 1) / subject.totalPages) + 2;
-      alert(`직전 기록(${prevPageInRound}p)보다 작은 페이지예요. ${nextRound}회독으로 넘어간 게 맞다면 같은 값으로 한 번 더 눌러주세요.`);
+      alert(`직전 기록(${prevPageInRound + off}p)보다 작은 페이지예요. ${nextRound}회독으로 넘어간 게 맞다면 같은 값으로 한 번 더 눌러주세요.`);
       return false;
     }
   }
   roundJumpArmedKey = null;
 
   if(!logs[subjectId]) logs[subjectId] = {};
-  logs[subjectId][date] = delta;
+  if(delta > 0) logs[subjectId][date] = delta; else delete logs[subjectId][date];   // 0쪽은 기록으로 남기지 않아요
   await saveLogs();
   renderAllGoals();
   renderSubjectProgressList();
@@ -2616,22 +2701,26 @@ $('applySubjectEditsBtn').onclick = async () => {
   // 2) apply all "전체 페이지" changes, but never let it drop below pages already read
   // (that would make progress read over 100% and make round math wrong for past entries).
   for(const s of plan.subjects){
-    const pagesInput = document.querySelector(`.ser-pages[data-subject-id="${s.id}"]`);
+    const startInput = document.querySelector(`.ser-pstart[data-subject-id="${s.id}"]`);
+    const endInput = document.querySelector(`.ser-pend[data-subject-id="${s.id}"]`);
     const repeatsInput = document.querySelector(`.ser-repeats[data-subject-id="${s.id}"]`);
-    if(!pagesInput) continue;
-    let pages = parseInt(pagesInput.value, 10);
+    if(!startInput || !endInput) continue;
+    const pagesInput = { value: '' };   // 아래 로직과 호환용 (끝-시작+1 = 전체 쪽수)
+    let pStart = parseInt(startInput.value, 10), pEnd = parseInt(endInput.value, 10);
+    if(!(pStart >= 1) || !(pEnd >= pStart)){ hadInvalid = true; startInput.value = 1 + pageOff(s); endInput.value = s.totalPages + pageOff(s); continue; }
+    let pages = pEnd - pStart + 1;
     let reps = repeatsInput ? parseInt(repeatsInput.value, 10) : subjectRepeats(s);
-    if(!pages || pages < 1){ pagesInput.value = s.totalPages; pages = s.totalPages; }
     if(!reps || reps < 1){ if(repeatsInput) repeatsInput.value = subjectRepeats(s); reps = subjectRepeats(s); }
     if(pages !== s.totalPages || reps !== subjectRepeats(s)){
       const currentDone = subjectStats(s).doneToDate;
       if(pages * reps < currentDone){
         hadInvalid = true;
-        pagesInput.value = s.totalPages;
+        startInput.value = 1 + pageOff(s); endInput.value = s.totalPages + pageOff(s);
         if(repeatsInput) repeatsInput.value = subjectRepeats(s);
         continue;
       }
     }
+    s.pageStart = pStart;
     s.totalPages = pages;
     s.repeats = reps;
   }
@@ -2649,13 +2738,15 @@ $('applySubjectEditsBtn').onclick = async () => {
 
     const existingPage = raw === '' ? 0 : parseInt(raw, 10);
     const existingRound = rawRound === '' ? 1 : parseInt(rawRound, 10);
-    if(isNaN(existingPage) || existingPage < 0 || existingPage > s.totalPages ||
+    const off = pageOff(s);
+    const internalPage = existingPage > 0 ? existingPage - off : 0;
+    if(isNaN(existingPage) || internalPage < 0 || (existingPage > 0 && existingPage < 1 + off) || internalPage > s.totalPages ||
        isNaN(existingRound) || existingRound < 1 || existingRound > subjectRepeats(s) ||
-       (existingRound - 1) * s.totalPages + existingPage > subjectTarget(s)){
+       (existingRound - 1) * s.totalPages + internalPage > subjectTarget(s)){
       hadInvalid = true;
       continue;
     }
-    s.baseline = (existingRound - 1) * s.totalPages + existingPage;
+    s.baseline = (existingRound - 1) * s.totalPages + internalPage;
   }
 
   // 4) apply study weekdays (at least one day must stay selected)
@@ -2708,16 +2799,19 @@ function defaultPlan(){
     await cloudStart();
   }
   await loadState();
+  let createdDefault = false;
   if(!plan || !plan.subjects || !plan.subjects.length){
     plan = defaultPlan();
     plan.subjects.forEach(s => { if(!logs[s.id]) logs[s.id] = {}; });
+    createdDefault = true;
   }
   // Older saved data has no studyDays: fill them in (월~금, 경영학 월수금, 사회보험 화목)
-  // without touching any logged progress, then persist.
+  // without touching any logged progress. 바뀐 게 있을 때만 저장해요 (열 때마다 불필요하게 클라우드에 쓰지 않게).
+  const planBefore = JSON.stringify(plan);
   ensureStudyDays();
   ensureRepeats();
-  await savePlan();
-  await saveLogs();
+  if(createdDefault || JSON.stringify(plan) !== planBefore) await savePlan();
+  if(createdDefault) await saveLogs();
   activeSubjectId = plan.subjects[0].id;
   showDashboard();
   appReady = true;
