@@ -121,6 +121,8 @@
   .ser-f{display:flex; align-items:center; gap:4px; margin:0; font-size:12px; color:var(--ink-soft); white-space:nowrap;}
   .ser-f input{width:58px; padding:5px 6px; font-size:13px;}
   .ser-f input.ser-narrow{width:42px;}
+  .ser-move{display:flex; flex-direction:column; gap:1px; flex:0 0 auto;}
+  .ser-move button{font-size:9px; line-height:1; padding:3px 6px; border:1px solid var(--line); background:#fff; color:var(--ink-soft); border-radius:4px; cursor:pointer;}
   .ser-line .ser-delete{flex:0 0 auto; white-space:nowrap; font-size:12px; padding:2px 6px;}
   .ser-days-line{display:flex; align-items:center; justify-content:flex-start; gap:6px 14px; flex-wrap:wrap;}
   .ser-days{display:flex; align-items:center; gap:2px; flex-wrap:nowrap;}
@@ -1549,6 +1551,7 @@ function renderSubjectEditList(){
     return `
       <div class="subject-edit-block">
         <div class="ser-line">
+          <span class="ser-move"><button type="button" class="ser-up" data-subject-id="${s.id}" title="위로" aria-label="위로">▲</button><button type="button" class="ser-down" data-subject-id="${s.id}" title="아래로" aria-label="아래로">▼</button></span>
           <input type="text" class="ser-name-input" data-subject-id="${s.id}" value="${s.name}">
           <label class="ser-f">범위<input type="number" class="ser-pstart ser-narrow" data-subject-id="${s.id}" min="1" value="${1 + pageOff(s)}">~<input type="number" class="ser-pend ser-narrow" data-subject-id="${s.id}" min="1" value="${s.totalPages + pageOff(s)}">p <span class="ser-count" data-subject-id="${s.id}" style="color:var(--ink-soft);font-size:12px;">(${s.totalPages}쪽)</span></label>
           <label class="ser-f">목표회독<input type="number" class="ser-repeats ser-narrow" data-subject-id="${s.id}" min="1" value="${subjectRepeats(s)}"></label>
@@ -1581,6 +1584,23 @@ $('subjectEditList').addEventListener('input', (e) => {
 let deleteArmedSubjectId = null;
 let deleteArmTimer = null;
 $('subjectEditList').addEventListener('click', async (e) => {
+  const moveBtn = e.target.closest('.ser-up, .ser-down');
+  if(moveBtn){
+    const sid = moveBtn.dataset.subjectId;
+    const up = moveBtn.classList.contains('ser-up');
+    const i = plan.subjects.findIndex(s => s.id === sid);
+    const j = up ? i - 1 : i + 1;
+    if(i < 0 || j < 0 || j >= plan.subjects.length) return;
+    [plan.subjects[i], plan.subjects[j]] = [plan.subjects[j], plan.subjects[i]];
+    // 설정 화면은 입력 중인 값이 사라지지 않게 칸만 옮기고, 나머지 화면은 새 순서로 다시 그려요
+    const blocks = [...$('subjectEditList').querySelectorAll('.subject-edit-block')];
+    const a = blocks[i], b = blocks[j];
+    if(a && b){ if(up) b.before(a); else b.after(a); }
+    await savePlan();
+    renderSubjectProgressList(); renderTodayProgressList(); renderAllGoals();
+    renderReviewChecklist(); renderReviewFullGrid(); renderSummaryStats();
+    return;
+  }
   const dayBtn = e.target.closest('.ser-day');
   if(dayBtn){ dayBtn.classList.toggle('on'); return; } // saved when "적용" is pressed
   const altToggle = e.target.closest('.ser-alt-toggle');
